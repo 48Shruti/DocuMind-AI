@@ -15,9 +15,9 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 
 
-# ==================================================
+
 # 1. PAGE CONFIGURATION
-# ==================================================
+
 
 st.set_page_config(
     page_title="DocuMind AI",
@@ -27,9 +27,9 @@ st.set_page_config(
 )
 
 
-# ==================================================
+
 # 2. SESSION STATE
-# ==================================================
+
 
 defaults = {
     "messages": [],
@@ -44,9 +44,9 @@ for key, value in defaults.items():
         st.session_state[key] = value
 
 
-# ==================================================
+
 # 3. COLORS
-# ==================================================
+
 
 PRIMARY = "#2563EB"
 LIGHT = "#EFF6FF"
@@ -54,16 +54,16 @@ BUBBLE = "#DBEAFE"
 HOVER = "#1D4ED8"
 
 
-# ==================================================
+
 # 4. CUSTOM CSS
-# ==================================================
+
 
 st.markdown("""
 <style>
 
-/* =================================
+/* 
    MAIN APPLICATION
-================================= */
+ */
 
 .stApp {
     background: #FFFFFF;
@@ -80,9 +80,9 @@ header[data-testid="stHeader"] {
     background: transparent;
 }
 
-/* =================================
+/* 
    SIDEBAR
-================================= */
+ */
 
 section[data-testid="stSidebar"] {
     background: #F7F7F8;
@@ -95,17 +95,17 @@ section[data-testid="stSidebar"] h3 {
     color: #172554;
 }
 
-/* =================================
+/* 
    HEADINGS
-================================= */
+ */
 
 h1, h2, h3 {
     color: #172554 !important;
 }
 
-/* =================================
+/* 
    CHAT MESSAGE COMMON
-================================= */
+ */
 
 [data-testid="stChatMessage"] {
     width: 100%;
@@ -115,9 +115,9 @@ h1, h2, h3 {
     box-sizing: border-box;
 }
 
-/* =================================
+/* 
    ASSISTANT MESSAGE - LEFT
-================================= */
+ */
 
 [data-testid="stChatMessage"]:has(
     [data-testid="chatAvatarIcon-assistant"]
@@ -135,9 +135,9 @@ h1, h2, h3 {
     text-align: left !important;
 }
 
-/* =================================
+/* 
    USER MESSAGE - RIGHT
-================================= */
+ */
 
 [data-testid="stChatMessage"]:has(
     [data-testid="chatAvatarIcon-user"]
@@ -155,9 +155,9 @@ h1, h2, h3 {
     text-align: right !important;
 }
 
-/* =================================
+/* 
    CHAT INPUT
-================================= */
+ */
 
 [data-testid="stChatInput"] {
     width: 100%;
@@ -172,9 +172,9 @@ h1, h2, h3 {
     box-shadow: 0 0 0 2px #EFF6FF;
 }
 
-/* =================================
+/* 
    BUTTONS
-================================= */
+ */
 
 .stButton button {
     border-radius: 10px;
@@ -203,9 +203,9 @@ h1, h2, h3 {
     color: white;
 }
 
-/* =================================
+/* 
    CHAT ACTION BUTTONS
-================================= */
+ */
 
 .chat-actions [data-testid="stButton"] button {
     width: 40px !important;
@@ -238,9 +238,9 @@ h1, h2, h3 {
     border: none !important;
 }
 
-/* =================================
+/* 
    BRAND ICON
-================================= */
+ */
 
 .brand-icon button {
     width: 42px !important;
@@ -259,35 +259,35 @@ h1, h2, h3 {
     transform: scale(1.06);
 }
 
-/* =================================
+/* 
    FILE UPLOADER
-================================= */
+ */
 
 [data-testid="stFileUploader"] {
     background: white;
     border-radius: 12px;
 }
 
-/* =================================
+/* 
    EXPANDER
-================================= */
+ */
 
 [data-testid="stExpander"] {
     border: 1px solid #E5E7EB;
     border-radius: 10px;
 }
 
-/* =================================
+/* 
    DIVIDER
-================================= */
+ */
 
 hr {
     border-color: #E5E7EB;
 }
 
-/* =================================
+/* 
    CHAT INPUT WIDTH
-================================= */
+ */
 
 [data-testid="stBottom"] > div {
     max-width: 1000px;
@@ -297,9 +297,9 @@ hr {
 """, unsafe_allow_html=True)
 
 
-# ==================================================
+
 # 5. GEMINI CONFIGURATION
-# ==================================================
+
 
 load_dotenv()
 
@@ -317,9 +317,9 @@ if not API_KEY:
 client = genai.Client(api_key=API_KEY)
 
 
-# ==================================================
+
 # 6. EMBEDDING MODEL
-# ==================================================
+
 
 @st.cache_resource
 def load_embedding_model():
@@ -329,9 +329,9 @@ def load_embedding_model():
     )
 
 
-# ==================================================
+
 # 7. PDF PROCESSING
-# ==================================================
+
 
 def process_pdf(pdf_bytes):
 
@@ -379,9 +379,9 @@ def process_pdf(pdf_bytes):
             os.remove(temp_path)
 
 
-# ==================================================
+
 # 8. RETRIEVE DOCUMENT CONTEXT
-# ==================================================
+
 
 def retrieve_context(question):
 
@@ -411,9 +411,9 @@ def retrieve_context(question):
     return context, sources
 
 
-# ==================================================
+
 # 9. GEMINI RESPONSE
-# ==================================================
+
 
 def generate_answer(question, context, history):
 
@@ -499,9 +499,9 @@ ANSWER:
     return response.text
 
 
-# ==================================================
+
 # 10. COPY TO CLIPBOARD
-# ==================================================
+
 
 def copy_button(text):
 
@@ -569,9 +569,9 @@ def copy_button(text):
     )
 
 
-# ==================================================
+
 # 11. SIDEBAR - PDF UPLOAD
-# ==================================================
+
 
 with st.sidebar:
 
@@ -684,9 +684,9 @@ with st.sidebar:
             st.rerun()
 
 
-# ==================================================
+
 # 12. MAIN HEADER
-# ==================================================
+
 
 
 
@@ -714,9 +714,9 @@ st.caption(
 )
 
 
-# ==================================================
+
 # 13. WELCOME SCREEN
-# ==================================================
+
 
 if not st.session_state.pdf_ready:
 
@@ -764,9 +764,9 @@ if not st.session_state.pdf_ready:
             st.write("📌 Ask follow-up questions")
 
 
-# ==================================================
+
 # 14. CHAT INTERFACE
-# ==================================================
+
 
 else:
 
@@ -900,18 +900,18 @@ else:
                     )
 
 
-    # ==================================================
+    
     # 15. CHAT INPUT
-    # ==================================================
+    
 
     user_question = st.chat_input(
         "Message DocuMind AI..."
     )
 
 
-    # ==================================================
+    
     # 16. HANDLE USER MESSAGE
-    # ==================================================
+    
 
     if user_question:
 
