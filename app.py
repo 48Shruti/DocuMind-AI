@@ -13,6 +13,8 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
+from langchain_community.retrievers import BM25Retriever
+from sentence_transformers import CrossEncoder
 
 
 
@@ -30,10 +32,10 @@ st.set_page_config(
 
 # 2. SESSION STATE
 
-
 defaults = {
     "messages": [],
     "vector_store": None,
+    "bm25_retriever": None,
     "pdf_hash": None,
     "pdf_name": None,
     "pdf_ready": False
@@ -329,8 +331,18 @@ def load_embedding_model():
     )
 
 
+@st.cache_resource
+def load_reranker():
+    """Load a lightweight Cross-Encoder once and reuse it across reruns."""
+    return CrossEncoder(
+        "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        device="cpu"
+    )
+
+
 
 # 7. PDF PROCESSING
+
 
 
 def process_pdf(pdf_bytes):
@@ -338,7 +350,6 @@ def process_pdf(pdf_bytes):
     temp_path = None
 
     try:
-
         with tempfile.NamedTemporaryFile(
             delete=False,
             suffix=".pdf"
@@ -348,7 +359,6 @@ def process_pdf(pdf_bytes):
             temp_path = temp_file.name
 
         loader = PyPDFLoader(temp_path)
-
         documents = loader.load()
 
         if not documents:
@@ -366,12 +376,25 @@ def process_pdf(pdf_bytes):
 
         embeddings = load_embedding_model()
 
+        # Semantic search using FAISS
         vector_store = FAISS.from_documents(
             chunks,
             embeddings
         )
 
-        return vector_store, len(documents), len(chunks)
+        # Keyword search using BM25
+        bm25_retriever = BM25Retriever.from_documents(
+            chunks
+        )
+
+        bm25_retriever.k = 6
+
+        return (
+            vector_store,
+            bm25_retriever,
+            len(documents),
+            len(chunks)
+        )
 
     finally:
 
@@ -379,29 +402,89 @@ def process_pdf(pdf_bytes):
             os.remove(temp_path)
 
 
-
 # 8. RETRIEVE DOCUMENT CONTEXT
 
 
 def retrieve_context(question):
+    """Retrieve with FAISS + BM25, fuse rankings, then rerank with Cross-Encoder."""
 
-    results = st.session_state.vector_store.similarity_search(
+    vector_store = st.session_state.vector_store
+    bm25_retriever = st.session_state.bm25_retriever
+
+    if vector_store is None or bm25_retriever is None:
+        raise ValueError("Please upload and process a PDF before asking a question.")
+
+    # 1. Semantic retrieval through FAISS
+    faiss_results = vector_store.similarity_search(
         question,
-        k=4
+        k=8
     )
 
+    # 2. Keyword retrieval through BM25
+    bm25_results = bm25_retriever.invoke(question)
+
+    # 3. Reciprocal Rank Fusion (RRF) combines both ranked lists.
+    # Page + content is used to avoid counting the same chunk twice.
+    fused_scores = {}
+    unique_documents = {}
+
+    def add_ranked_results(results):
+        for rank, doc in enumerate(results):
+            key = (
+                doc.metadata.get("page", "Unknown"),
+                doc.page_content
+            )
+            unique_documents[key] = doc
+            fused_scores[key] = fused_scores.get(key, 0.0) + (
+                1.0 / (60 + rank + 1)
+            )
+
+    add_ranked_results(faiss_results)
+    add_ranked_results(bm25_results)
+
+    ranked_keys = sorted(
+        fused_scores,
+        key=lambda key: fused_scores[key],
+        reverse=True
+    )
+
+    # Keep a candidate pool for the reranker.
+    candidates = [
+        unique_documents[key]
+        for key in ranked_keys[:12]
+    ]
+
+    if not candidates:
+        return "", []
+
+    # 4. Cross-Encoder scores the question and each chunk together.
+    reranker = load_reranker()
+    question_document_pairs = [
+        (question, doc.page_content)
+        for doc in candidates
+    ]
+    relevance_scores = reranker.predict(question_document_pairs)
+
+    # 5. Highest-scoring chunks are selected for Gemini.
+    reranked_results = sorted(
+        zip(candidates, relevance_scores),
+        key=lambda item: float(item[1]),
+        reverse=True
+    )
+    final_results = [
+        doc for doc, score in reranked_results[:4]
+    ]
+
+    # 6. Build context and source-page details.
     context = "\n\n".join(
-        doc.page_content for doc in results
+        doc.page_content for doc in final_results
     )
 
     sources = []
-
-    for doc in results:
-
+    for doc in final_results:
         page = doc.metadata.get("page", "Unknown")
-
         if isinstance(page, int):
-            page += 1
+            page += 1  # PyPDFLoader page metadata is zero-based.
 
         sources.append({
             "content": doc.page_content,
@@ -601,17 +684,22 @@ with st.sidebar:
 
             st.session_state.pdf_ready = False
             st.session_state.vector_store = None
+            st.session_state.bm25_retriever = None
             st.session_state.messages = []
 
             with st.spinner("Analyzing document..."):
 
                 try:
 
-                    vector_store, pages, chunks = process_pdf(
-                        pdf_bytes
-                    )
+                    (
+                    vector_store,
+                    bm25_retriever,
+                    pages,
+                    chunks
+                    ) = process_pdf(pdf_bytes)
 
                     st.session_state.vector_store = vector_store
+                    st.session_state.bm25_retriever = bm25_retriever
 
                     st.session_state.pdf_hash = current_hash
 
@@ -674,6 +762,8 @@ with st.sidebar:
             st.session_state.messages = []
 
             st.session_state.vector_store = None
+
+            st.session_state.bm25_retriever = None
 
             st.session_state.pdf_hash = None
 
@@ -908,7 +998,6 @@ else:
         "Message DocuMind AI..."
     )
 
-
     
     # 16. HANDLE USER MESSAGE
     
@@ -940,6 +1029,7 @@ else:
                     user_question,
                     context,
                     st.session_state.messages[:-1]
+                    
                 )
 
             if not answer:
